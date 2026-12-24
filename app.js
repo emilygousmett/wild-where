@@ -218,16 +218,30 @@ function shareText() {
   return t + (LINK ? "\n" + LINK : "");
 }
 function right() { var a = animal(); return (G.bonus || []).filter(function (c) { return a.cc.indexOf(c) > -1; }); }
+function foundCC() { return G.bonus ? right() : G.won2 ? [G.mg[G.mg.length - 1]] : []; }
+function places(a) {
+  var got = foundCC(), l = a.cc.slice().sort(function (x, y) { return C[x].name.localeCompare(C[y].name); });
+  return '<section class="stack" id="places"><h2>' + (l.length > 1 ? "The " + l.length + " countries where it lives" : "The country where it lives") + '</h2>' + mapHTML() + '<div class="names">' + l.map(function (c) { return '<button aria-pressed="false" data-p="' + c + '"><i class="sw" style="background:' + (got.indexOf(c) < 0 ? "#ffb81c" : "#15803d") + '"></i>' + h(C[c].name) + "</button>"; }).join("") + "</div>" +
+    '<div class="key">' + (got.length ? '<span><i class="sw" style="background:#15803d"></i>You found it</span>' : "") + (got.length < l.length ? '<span><i class="sw" style="background:#ffb81c"></i>Not found this time</span>' : "") + "<span>Tap a name to see it on the map.</span></div></section>";
+}
 function inC(c) { var n = C[c].name; return (/^(United|Netherlands|Philippines|Republic|Central African|Bahamas|Gambia|Maldives|Solomon|Marshall|Dominican)/.test(n) ? "the " : "") + n; }
 function names(l) { l = l.slice().sort(function (x, y) { return C[x].name.localeCompare(C[y].name); }).map(inC); return l.length < 2 ? l[0] : l.slice(0, -1).join(", ") + " and " + l[l.length - 1]; }
 function end() {
   var a = animal(), canBonus = a.cc.length > 1 && !G.bdone, home2 = G.won2 ? inC(G.mg[G.mg.length - 1]) : "", head = G.won1 && G.won2 ? "You found the " + low(a.name) + " in " + home2 + "!" : G.won1 ? "You named the " + low(a.name) : G.won2 ? "You found its home in " + home2 : "It was the " + low(a.name);
   var sum = (G.won1 ? "You named it in " + G.won1 + (G.won1 === 1 ? " guess" : " guesses") : "You didn't name it this time") + (G.won2 ? (G.won1 ? " and" : ", but you") + " found its home in " + G.won2 + "." : (G.won1 ? ", but its home got away." : ", and its home got away."));
   app.innerHTML = '<div class="stack"><div><p class="small">' + title() + "</p><h1>" + h(head) + "</h1><p>" + sum + '</p></div><div class="play"><figure class="photo"><img alt="' + h(a.name) + '" src="' + h(img(a.photo, 960)) + '"><figcaption>Photo: ' + h(a.by) + '</figcaption></figure><div class="stack"><div class="row" style="flex-wrap:nowrap;align-items:start"><p class="fact">' + h(a.fact) + "</p>" + sayBtn(a.fact) + "</div>" +
-    (canBonus ? '<div class="stack"><p>The ' + h(low(a.name)) + " lives in " + a.cc.length + ' countries. Can you find them all?</p><div class="row"><button class="main" id="bon">' + (G.bonus ? "Carry on with the bonus round" : "Play the bonus round") + '</button><button id="rev">Just show me</button></div></div>' : "<p>Lives in the wild in " + h(names(a.cc)) + ".</p>") +
-    '<pre class="share">' + h(shareText()) + '</pre><div class="row"><button id="copy">Copy result</button></div></div></div>' + (canBonus ? "" : mapHTML()) + '<div class="row next"><button class="main" id="again">Next animal (' + (G.level === "hard" ? "Hard" : "Medium") + ')</button><button id="hm">Home</button></div></div>';
-  if (canBonus) { $("#bon").onclick = function () { G.bonus = G.bonus || (G.won2 ? [G.mg[G.mg.length - 1]] : []); save(); go(function () { view = null; bonus(); }); }; $("#rev").onclick = function () { G.bdone = 1; save(); view = null; end(); }; }
-  else { var got = right(); a.cc.forEach(function (c) { paint(c, G.bonus && got.indexOf(c) < 0 ? "#ffb81c" : "#15803d"); }); mapInit(null); }
+    (canBonus ? '<div class="stack"><p>The ' + h(low(a.name)) + " lives in " + a.cc.length + ' countries. Can you find them all?</p><div class="row"><button class="main" id="bon">' + (G.bonus ? "Carry on with the bonus round" : "Play the bonus round") + '</button><button id="rev">Just show me</button></div></div>' : "") +
+    '<pre class="share">' + h(shareText()) + '</pre><div class="row"><button id="copy">Copy result</button></div></div></div>' + (canBonus ? "" : places(a)) + '<div class="row next"><button class="main" id="again">Next animal (' + (G.level === "hard" ? "Hard" : "Medium") + ')</button><button id="hm">Home</button></div></div>';
+  if (canBonus) { $("#bon").onclick = function () { G.bonus = G.bonus || (G.won2 ? [G.mg[G.mg.length - 1]] : []); save(); go(function () { view = null; bonus(); }); }; $("#rev").onclick = function () { G.bdone = 1; save(); view = null; end(); $("#places").scrollIntoView(); }; }
+  else {
+    var got = foundCC(); a.cc.forEach(function (c) { paint(c, got.indexOf(c) < 0 ? "#ffb81c" : "#15803d"); });
+    var point = function (id) {
+      if (a.cc.indexOf(id) < 0) return; app.querySelectorAll(".pick2").forEach(function (x) { x.classList.remove("pick2"); });
+      var p = document.getElementById("m" + id); p.classList.add("pick2"); p.parentNode.appendChild(p);
+      app.querySelectorAll("[data-p]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.p === id); }); say(C[id].name);
+    };
+    mapInit(point); app.querySelectorAll("[data-p]").forEach(function (b) { b.onclick = function () { point(b.dataset.p); }; });
+  }
   $("#copy").onclick = function () {
     var b = this, t = shareText(); function ok() { b.textContent = "Copied"; }
     function old() { var r = document.createRange(); r.selectNodeContents($(".share")); var s = getSelection(); s.removeAllRanges(); s.addRange(r); if (document.execCommand("copy")) ok(); }
@@ -243,7 +257,7 @@ function bonus(msg) {
     G.bonus.push(id); var ok = a.cc.indexOf(id) > -1; if (right().length === a.cc.length) return stop();
     save(); var t = ok ? "Yes, " + C[id].name + "!" : "Not " + C[id].name + "."; bonus({ good: ok, t: t }); say(t);
   }, "Choose a country");
-  function stop() { G.bdone = 1; save(); settle(); go(function () { view = null; end(); }); }
+  function stop() { G.bdone = 1; save(); settle(); go(function () { view = null; end(); }); $("#places").scrollIntoView(); }
   $("#stop").onclick = stop;
 }
 
