@@ -14,7 +14,11 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e
 /* ---------- helpers ---------- */
 function h(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function $(s) { return app.querySelector(s); }
-function img(f, w) { return "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(f) + "?width=" + w; }
+function img(f, w) {
+  var t = window.THUMBS && window.THUMBS[f], n = encodeURIComponent(f);
+  if (w === 250 && t) return "https://upload.wikimedia.org/wikipedia/commons/thumb/" + t[0] + "/" + t + "/" + n + "/250px-" + n;
+  return "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(f) + "?width=" + w;
+}
 function sil(a) { return "https://images.phylopic.org/images/" + a.sil + "/vector.svg"; }
 function norm(s) { return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
 function say(t) { document.getElementById("live").textContent = t; }
@@ -47,6 +51,13 @@ document.addEventListener("click", function (e) {
 });
 function pips(list) { var s = ""; for (var i = 0; i < MAX; i++) s += '<span class="pip' + (i < list.length ? " used" : "") + '"></span>'; var left = MAX - list.length; return '<div class="pips" aria-label="' + left + ' guesses left">' + s + "<span>" + left + (left === 1 ? " guess left" : " guesses left") + "</span></div>"; }
 function title() { return (G.level === "hard" ? "Hard" : "Medium") + (G.mode === "daily" ? " daily " + (G.n + 1) : ""); }
+/* if a picture doesn't load, wait a moment and try again */
+document.addEventListener("error", function (e) {
+  var i = e.target; if (i.tagName !== "IMG") return; var n = +(i.dataset.t || 0), src = i.src.split("#")[0];
+  i.style.visibility = "hidden"; if (n >= 5) { if (i.closest(".sil")) i.closest(".sil").innerHTML = "<p><b>The silhouette didn't load.</b> Check your internet connection, then refresh the page.</p>"; return; }
+  i.dataset.t = n + 1; setTimeout(function () { i.removeAttribute("src"); i.src = src; }, 800 * Math.pow(1.8, n) + Math.random() * 600);
+}, true);
+document.addEventListener("load", function (e) { if (e.target.tagName === "IMG") e.target.style.visibility = ""; }, true);
 var lock = 0;
 document.addEventListener("click", function (e) { if (e.target.closest("header")) lock = 0; else if (Date.now() < lock) { e.preventDefault(); e.stopPropagation(); } }, true);
 function settle() { lock = Date.now() + 900; }
@@ -91,7 +102,6 @@ function nameRound(msg) {
     (cl.length ? '<ul class="clues">' + cl.map(function (c, i) { return "<li" + (i === cl.length - 1 ? ' class="new"' : "") + "><span>" + h(c) + "</span>" + sayBtn(c) + "</li>"; }).join("") + "</ul>" : '<p>Each wrong guess gives you a clue.</p>') +
     '</div><div class="stack">' + (msg ? '<p class="note">' + h(msg) + "</p>" : "") + '<label class="sr" for="q">Search for an animal</label><input id="q" class="search" autocomplete="off" placeholder="Search or scroll the list"><div class="list" id="list"></div><div class="row"><button class="main" id="ok" disabled>Choose an animal</button><button id="hint"' + (G.ag.length >= MAX - 1 ? " disabled" : "") + ">Get a clue (uses 1 guess)</button></div>" +
     (wrong.length ? '<div class="tags" aria-label="Wrong guesses">' + wrong.map(function (w) { return '<span class="tag">' + h(w) + "</span>"; }).join("") + "</div>" : "") + "</div></div></div>";
-  $(".sil img").onerror = function () { $(".sil").innerHTML = "<p><b>The silhouette didn't load.</b> Check your internet connection, then refresh the page.</p>"; };
   function draw() {
     var q = norm($("#q").value.trim()), l = LIST.filter(function (x) { return wrong.indexOf(x.n) < 0 && (!q || norm(x.n).indexOf(q) > -1); });
     $("#list").innerHTML = l.map(function (x) { return '<button aria-pressed="' + (x.n === pick) + '" data-n="' + h(x.n) + '"><img loading="lazy" alt="" src="' + h(img(x.p, 250)) + '">' + h(x.n) + "</button>"; }).join("") || '<p class="none">No animal in the list matches that. Try fewer letters.</p>';
