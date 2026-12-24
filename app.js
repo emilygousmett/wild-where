@@ -47,6 +47,9 @@ document.addEventListener("click", function (e) {
 });
 function pips(list) { var s = ""; for (var i = 0; i < MAX; i++) s += '<span class="pip' + (i < list.length ? " used" : "") + '"></span>'; var left = MAX - list.length; return '<div class="pips" aria-label="' + left + ' guesses left">' + s + "<span>" + left + (left === 1 ? " guess left" : " guesses left") + "</span></div>"; }
 function title() { return (G.level === "hard" ? "Hard" : "Medium") + (G.mode === "daily" ? " daily " + (G.n + 1) : ""); }
+var lock = 0;
+document.addEventListener("click", function (e) { if (e.target.closest("header")) lock = 0; else if (Date.now() < lock) { e.preventDefault(); e.stopPropagation(); } }, true);
+function settle() { lock = Date.now() + 900; }
 function go(f) { if (window.speechSynthesis) speechSynthesis.cancel(); f(); window.scrollTo(0, 0); }
 
 /* ---------- home ---------- */
@@ -59,10 +62,11 @@ function home() {
   }
   app.innerHTML = '<div class="stack"><section class="hero"><div><h1>Name the animal. Find its home.</h1><p>Work out who the silhouette belongs to, then track it down on the world map.</p></div><img alt="" src="' + sil(A.find(function (a) { return a.id === "cassowary"; })) + '"></section>' +
     '<div class="levels">' + lev("medium", "Medium", "The animal lives in several countries. Find any one of them.") + lev("hard", "Hard", "The animal lives in only one country, and there are no arrows to help.") + "</div>" +
-    '<p class="streak">' + (st ? "Your streak: " + st + (st === 1 ? " day. " : " days. ") : "") + "Animals named: " + f + " of " + A.length + '.</p><footer><button id="cred">Photo and data credits</button></footer></div>';
+    '' + (S.games.free ? '<div><button id="last">' + (S.games.free.phase === "end" ? "See your last random animal" : "Carry on with your random animal") + "</button></div>" : "") + '<p class="streak">' + (st ? "Your streak: " + st + (st === 1 ? " day. " : " days. ") : "") + "Animals named: " + f + " of " + A.length + '.</p><footer><button id="cred">Photo and data credits</button></footer></div>';
   app.querySelectorAll("[data-d]").forEach(function (b) { b.onclick = function () { start(b.dataset.d, "daily"); }; });
   app.querySelectorAll("[data-f]").forEach(function (b) { b.onclick = function () { start(b.dataset.f, "free"); }; });
   $("#cred").onclick = credits;
+  if ($("#last")) $("#last").onclick = function () { G = S.games.free; go(show); };
 }
 function start(l, mode) {
   var n = dayNo(), k = mode === "daily" ? "d" + n + l : "free";
@@ -99,12 +103,12 @@ function nameRound(msg) {
     $("#ok").disabled = false; $("#ok").textContent = "Guess " + pick;
   };
   $("#ok").onclick = function () {
-    if (pick === a.name) { G.won1 = G.ag.length + 1; S.found[a.id] = 1; G.phase = "map"; save(); return go(function () { mapRound({ good: true, t: "Yes, it's the " + low(a.name) + "!" }); }); }
+    if (pick === a.name) { G.won1 = G.ag.length + 1; S.found[a.id] = 1; G.phase = "map"; save(); settle(); return go(function () { mapRound({ good: true, t: "Yes, it's the " + low(a.name) + "!" }); }); }
     G.ag.push(pick); next("Not the " + (/^(African|Malayan|Nile|Tasmanian)/.test(pick) ? pick : low(pick)) + ". Here's another clue.");
   };
   $("#hint").onclick = function () { G.ag.push("?"); next("Here's your clue."); };
   function next(t) {
-    if (G.ag.length >= MAX) { G.phase = "map"; save(); return go(function () { mapRound({ t: "It's the " + low(a.name) + ". You can still find its home." }); }); }
+    if (G.ag.length >= MAX) { G.phase = "map"; save(); settle(); return go(function () { mapRound({ t: "It's the " + low(a.name) + ". You can still find its home." }); }); }
     save(); nameRound(t); say(t + " " + clues(a)[G.ag.length - 1]);
     if (innerWidth <= 760) window.scrollTo(0, 0);
   }
@@ -153,8 +157,8 @@ function wireChooser(used, onGuess, label) {
   function clear() { pick = null; app.querySelectorAll(".pick").forEach(function (x) { x.classList.remove("pick"); }); $("#cok").disabled = true; $("#cok").textContent = label; $("#drop").hidden = true; }
   $("#cq").onfocus = function () { this.select(); };
   $("#cq").oninput = function () {
-    var q = norm(this.value.trim()); clear(); if (!q) return;
-    var l = LANDS.filter(function (c) { return !used(c.id) && norm(c.name + " " + c.alt).split(/[\s(]+/).some(function (w, i, all) { return all.slice(i).join(" ").indexOf(q) === 0; }); });
+    var q = norm(this.value.replace(/[()]/g, " ")).replace(/\s+/g, " ").trim(); clear(); if (!q) return;
+    var l = LANDS.filter(function (c) { return !used(c.id) && norm(c.name + " " + c.id + " " + c.alt).split(/[\s()]+/).some(function (w, i, all) { return all.slice(i).join(" ").indexOf(q) === 0; }); });
     $("#drop").hidden = false; $("#drop").innerHTML = l.map(function (c) { return '<button data-c="' + c.id + '">' + h(c.name) + "</button>"; }).join("") || '<p class="none" style="padding:10px">No country matches that.</p>';
   };
   $("#cq").onkeydown = function (e) { if (e.key === "Enter") { if (pick) onGuess(pick); else { var b = $("#drop button"); if (b && !$("#drop").hidden) choose(b.dataset.c); } } };
@@ -193,7 +197,7 @@ function guessList(a, gs) {
 }
 function finish() {
   G.phase = "end"; if (G.mode === "daily" && S.days.indexOf(G.n) < 0) { S.days.push(G.n); S.days = S.days.slice(-400); }
-  save(); go(function () { view = null; end(); });
+  save(); settle(); go(function () { view = null; end(); });
 }
 
 /* ---------- result ---------- */
@@ -204,13 +208,14 @@ function shareText() {
   return t + (LINK ? "\n" + LINK : "");
 }
 function right() { var a = animal(); return (G.bonus || []).filter(function (c) { return a.cc.indexOf(c) > -1; }); }
-function names(l) { l = l.map(function (c) { return C[c].name; }).sort(); return l.length < 2 ? l[0] : l.slice(0, -1).join(", ") + " and " + l[l.length - 1]; }
+function inC(c) { var n = C[c].name; return (/^(United|Netherlands|Philippines|Republic|Central African|Bahamas|Gambia|Maldives|Solomon|Marshall|Dominican)/.test(n) ? "the " : "") + n; }
+function names(l) { l = l.slice().sort(function (x, y) { return C[x].name.localeCompare(C[y].name); }).map(inC); return l.length < 2 ? l[0] : l.slice(0, -1).join(", ") + " and " + l[l.length - 1]; }
 function end() {
-  var a = animal(), canBonus = a.cc.length > 1 && !G.bdone, head = G.won1 && G.won2 ? "You found the " + low(a.name) + "!" : G.won1 ? "You named the " + low(a.name) : G.won2 ? "You found its home" : "It was the " + low(a.name);
+  var a = animal(), canBonus = a.cc.length > 1 && !G.bdone, home2 = G.won2 ? inC(G.mg[G.mg.length - 1]) : "", head = G.won1 && G.won2 ? "You found the " + low(a.name) + " in " + home2 + "!" : G.won1 ? "You named the " + low(a.name) : G.won2 ? "You found its home in " + home2 : "It was the " + low(a.name);
   var sum = (G.won1 ? "You named it in " + G.won1 + (G.won1 === 1 ? " guess" : " guesses") : "You didn't name it this time") + (G.won2 ? (G.won1 ? " and" : ", but you") + " found its home in " + G.won2 + "." : (G.won1 ? ", but its home got away." : ", and its home got away."));
   app.innerHTML = '<div class="stack"><div><p class="small">' + title() + "</p><h1>" + h(head) + "</h1><p>" + sum + '</p></div><div class="play"><figure class="photo"><img alt="' + h(a.name) + '" src="' + h(img(a.photo, 960)) + '"><figcaption>Photo: ' + h(a.by) + '</figcaption></figure><div class="stack"><div class="row" style="flex-wrap:nowrap;align-items:start"><p class="fact">' + h(a.fact) + "</p>" + sayBtn(a.fact) + "</div>" +
     (canBonus ? '<div class="stack"><p>The ' + h(low(a.name)) + " lives in " + a.cc.length + ' countries. Can you find them all?</p><div class="row"><button class="main" id="bon">' + (G.bonus ? "Carry on with the bonus round" : "Play the bonus round") + '</button><button id="rev">Just show me</button></div></div>' : "<p>Lives in the wild in " + h(names(a.cc)) + ".</p>") +
-    '<pre class="share">' + h(shareText()) + '</pre><div class="row"><button id="copy">Copy result</button><button id="again">Play a random ' + (G.level === "hard" ? "Hard" : "Medium") + '</button><button id="hm">Home</button></div></div></div>' + (canBonus ? "" : mapHTML()) + "</div>";
+    '<pre class="share">' + h(shareText()) + '</pre><div class="row"><button id="copy">Copy result</button></div></div></div>' + (canBonus ? "" : mapHTML()) + '<div class="row next"><button class="main" id="again">Next animal (' + (G.level === "hard" ? "Hard" : "Medium") + ')</button><button id="hm">Home</button></div></div>';
   if (canBonus) { $("#bon").onclick = function () { G.bonus = G.bonus || (G.won2 ? [G.mg[G.mg.length - 1]] : []); save(); go(function () { view = null; bonus(); }); }; $("#rev").onclick = function () { G.bdone = 1; save(); view = null; end(); }; }
   else { var got = right(); a.cc.forEach(function (c) { paint(c, G.bonus && got.indexOf(c) < 0 ? "#ffb81c" : "#15803d"); }); mapInit(null); }
   $("#copy").onclick = function () {
@@ -228,7 +233,7 @@ function bonus(msg) {
     G.bonus.push(id); var ok = a.cc.indexOf(id) > -1; if (right().length === a.cc.length) return stop();
     save(); var t = ok ? "Yes, " + C[id].name + "!" : "Not " + C[id].name + "."; bonus({ good: ok, t: t }); say(t);
   }, "Choose a country");
-  function stop() { G.bdone = 1; save(); go(function () { view = null; end(); }); }
+  function stop() { G.bdone = 1; save(); settle(); go(function () { view = null; end(); }); }
   $("#stop").onclick = stop;
 }
 
